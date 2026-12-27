@@ -117,12 +117,12 @@ total_waste_money = sum(S[i, D] * (ingredients.price_in_eur[i] / ingredients.pac
 # total_repitition_penalty = sum(z[i, d] for i in 1:I, d in 1:D)
 
 # 8. No single ingredient category can be consumed more than twice
+default_category_cap = 2
 categories = unique(ingredients.category)
-max_category_days = 2
 
 for c in categories
     indices_in_cat = findall(ingredients.category .== c)
-    @constraint(model, sum(z[i, d] for i in indices_in_cat, d in 1:D) <= max_category_days)
+    @constraint(model, sum(z[i, d] for i in indices_in_cat, d in 1:D) <= default_category_cap)
 end
 
 ## Objective function
@@ -136,7 +136,6 @@ end
         for d in 1:D
     ) 
     + 1.0 * total_waste_money
-    # + 15.0 * total_repitition_penalty 
 )
 
 ### Output
