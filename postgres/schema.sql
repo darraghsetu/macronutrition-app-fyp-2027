@@ -1,36 +1,4 @@
 CREATE EXTENSION IF NOT EXISTS vector; -- pgvector
-CREATE EXTENSION IF NOT EXISTS citext; -- case insensitive text type for users.email
-                                       -- a@domain.com === A@domain.com
-
--- User tables
-
-CREATE TABLE users (
-  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  email CITEXT UNIQUE NOT NULL,
-  password_hash TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE user_goals (
-  user_id INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  daily_calories NUMERIC(7,2) NOT NULL CHECK (daily_calories >= 0),
-  daily_protein NUMERIC(6,2) NOT NULL CHECK (daily_protein >= 0),
-  daily_carbs NUMERIC(6,2) NOT NULL CHECK (daily_carbs >= 0),
-  daily_fat NUMERIC(6,2) NOT NULL CHECK (daily_fat >= 0)
-);
-
-CREATE TABLE dietary_restrictions (
-  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  name VARCHAR(100) UNIQUE NOT NULL
-);
-
-CREATE TABLE user_dietary_restrictions (
-  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  restriction_id INT NOT NULL REFERENCES dietary_restrictions(id) ON DELETE CASCADE,
-  PRIMARY KEY (user_id, restriction_id)
-);
-CREATE INDEX ON user_dietary_restrictions(restriction_id);
 
 -- Ingredients tables
 
@@ -71,6 +39,11 @@ CREATE TABLE ingredients (
   )
 );
 CREATE INDEX ON ingredients(category_id);
+
+CREATE TABLE dietary_restrictions (
+  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name VARCHAR(100) UNIQUE NOT NULL
+);
 
 -- Row present = ingredient complies with the restriction
 CREATE TABLE ingredient_dietary_restrictions (
@@ -145,48 +118,3 @@ FROM (
     GROUP BY r.id
 ) AS t;
 CREATE UNIQUE INDEX ON recipe_base_macros(recipe_id);
-
--- Solver output tables
-
-CREATE TABLE user_meal_plans (
-    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    plan_date DATE NOT NULL,
-    solver_status TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    
-    UNIQUE (user_id, plan_date)
-);
-
-CREATE TABLE meal_plan_items (
-    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    meal_plan_id INT NOT NULL REFERENCES user_meal_plans(id) ON DELETE CASCADE,
-    recipe_id INT NOT NULL REFERENCES recipes(id) ON DELETE RESTRICT,
-    meal_category_id INT NOT NULL REFERENCES meal_categories(id) ON DELETE RESTRICT,
-    final_calories NUMERIC(8,2) NOT NULL,
-    final_protein NUMERIC(8,2) NOT NULL,
-    final_carbs NUMERIC(8,2) NOT NULL,
-    final_fat NUMERIC(8,2) NOT NULL,
-    FOREIGN KEY (recipe_id, meal_category_id) REFERENCES recipe_categories(recipe_id, category_id)
-);
-CREATE INDEX ON meal_plan_items(meal_plan_id);
-CREATE INDEX ON meal_plan_items(recipe_id);
-
-CREATE TABLE meal_plan_item_ingredients (
-    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    meal_plan_item_id INT NOT NULL REFERENCES meal_plan_items(id) ON DELETE CASCADE,
-    slot_option_id INT NOT NULL REFERENCES slot_options(id) ON DELETE RESTRICT,
-    grams NUMERIC(7,2) NOT NULL CHECK (grams > 0),
-
-    UNIQUE (meal_plan_item_id, slot_option_id)
-);
-CREATE INDEX ON meal_plan_item_ingredients(slot_option_id);
-
-CREATE VIEW meal_plan_totals AS
-SELECT meal_plan_id,
-       SUM(final_calories) AS total_calories,
-       SUM(final_protein) AS total_protein,
-       SUM(final_carbs) AS total_carbs,
-       SUM(final_fat) AS total_fat
-FROM meal_plan_items
-GROUP BY meal_plan_id;
